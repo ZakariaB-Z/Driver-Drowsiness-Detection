@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Driver Drowsiness Detection Cockpit (V1–V4)</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="brand-dot"></div>
+      <div>
+        <h1>Driver Drowsiness Cockpit <span class="brand-ver">V1–V4</span></h1>
+        <p class="brand-sub">Multi-Domain Biometric &amp; Spatial-Temporal Research Interface (10.0 Hz)</p>
+      </div>
+    </div>
+
+    <div class="mode-tabs" role="tablist">
+      <button id="tabLiveBtn" class="tab-btn active" data-mode="live">Live Camera</button>
+      <button id="tabUploadBtn" class="tab-btn" data-mode="upload">Video Upload Lab</button>
+    </div>
+
+    <div class="status-pills">
+      <span id="devicePill" class="pill pill-muted">Device: Loading...</span>
+      <span id="connPill" class="pill pill-muted">WS: Idle</span>
+    </div>
+  </header>
+
+  <div id="disclaimerBar" class="disclaimer-bar">
+    Academic Research Prototype Disclaimer: All 9 models (V4, V3-C, V2, V3-B, V1) are research prototypes evaluated on UTA-RLDD &amp; SUST-DDD. Not a certified automotive safety system.
+  </div>
+
+  <main class="cockpit-grid">
+    <!-- LEFT SIDEBAR: MODEL DECK & MODE CONTROLS -->
+    <aside class="sidebar">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Model Deck <span class="muted">(Hotkeys 1–9)</span></h2>
+          <label class="toggle-inline" title="Show/hide experimental V3-B pixel-patch models">
+            <input type="checkbox" id="showExpChk" checked />
+            <span>Show V3-B</span>
+          </label>
+        </div>
+        <div id="modelList" class="model-list"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Operating Threshold</h2>
+          <button id="resetOofThrBtn" class="btn-xs" type="button">Reset OOF τ*</button>
+        </div>
+        <div class="slider-row">
+          <input type="range" id="thrSlider" min="0.05" max="0.95" step="0.05" value="0.45" />
+          <span id="thrVal" class="mono-val">0.45</span>
+        </div>
+        <div id="thrNote" class="helper-text">OOF τ*: 0.35 | Balanced demo default: 0.45</div>
+      </section>
+
+      <!-- LIVE CAMERA CONTROLS -->
+      <section id="liveControlsPanel" class="panel">
+        <div class="panel-head">
+          <h2>Live Camera Controls</h2>
+        </div>
+        <label class="field-label" for="camSelect">Camera Device</label>
+        <select id="camSelect" class="input-ctrl"></select>
+
+        <div class="btn-row">
+          <button id="startCamBtn" class="btn btn-primary" type="button">Start Camera</button>
+          <button id="stopCamBtn" class="btn btn-danger" type="button" disabled>Stop</button>
+        </div>
+        <div class="btn-row">
+          <button id="recalBtn" class="btn btn-amber" type="button" disabled>Recalibrate 25s</button>
+          <button id="resetStreamBtn" class="btn btn-ghost" type="button" disabled>Reset Buffer</button>
+        </div>
+
+        <div class="check-grid">
+          <label class="toggle-inline"><input type="checkbox" id="mirrorChk" checked /><span>Mirror View</span></label>
+          <label class="toggle-inline"><input type="checkbox" id="contoursChk" checked /><span>FaceMesh Contours</span></label>
+          <label class="toggle-inline"><input type="checkbox" id="beepChk" checked /><span>Web Audio Alarm</span></label>
+        </div>
+      </section>
+
+      <!-- VIDEO UPLOAD CONTROLS -->
+      <section id="uploadControlsPanel" class="panel hidden">
+        <div class="panel-head">
+          <h2>Video Upload &amp; Sample Lab</h2>
+        </div>
+
+        <div id="dropZone" class="drop-zone">
+          <input type="file" id="videoFileInput" accept=".mp4,.mov,.m4v,.avi,.mkv,.webm" hidden />
+          <p class="dz-title">Drop driving video here or <button id="browseVideoBtn" class="link-btn" type="button">browse</button></p>
+          <p id="selectedFileLbl" class="dz-sub">No file selected (.mp4, .mov, .avi, .webm)</p>
+        </div>
+
+        <label class="field-label" for="sampleSelect">Or Load Unseen Fold-5 Test Sample</label>
+        <div class="btn-row">
+          <select id="sampleSelect" class="input-ctrl"></select>
+        </div>
+
+        <label class="field-label" for="calibModeSelect">Smart Calibration Guard</label>
+        <select id="calibModeSelect" class="input-ctrl">
+          <option value="auto" selected>Auto Smart Guard (&gt;=45s self / paired ref / ZeroCal on &lt;45s)</option>
+          <option value="reference_video">Calibrate from Alert Reference Clip</option>
+          <option value="reuse_live">Reuse Live Camera 25s Calibration</option>
+          <option value="first_25s">Force First Frames Calibration</option>
+          <option value="force_zerocal">Force Calibration-Free Twin (ZeroCal)</option>
+        </select>
+
+        <div id="refVideoGroup" class="ref-group">
+          <label class="toggle-inline">
+            <input type="checkbox" id="usePairedRefChk" checked />
+            <span>Use Sample's Paired Alert Ref (when available)</span>
+          </label>
+          <div class="file-inline">
+            <input type="file" id="refFileInput" accept=".mp4,.mov,.m4v,.avi,.mkv,.webm" />
+          </div>
+        </div>
+
+        <label class="field-label">Compare Additional Models Simultaneously</label>
+        <div id="compareBox" class="compare-grid"></div>
+
+        <div class="btn-row">
+          <button id="analyzeBtn" class="btn btn-primary" type="button">Analyze Video (10 Hz)</button>
+        </div>
+
+        <div id="uploadProgWrap" class="prog-wrap hidden">
+          <div class="prog-bar-bg"><div id="uploadProgFill" class="prog-bar-fill"></div></div>
+          <div id="uploadProgMsg" class="helper-text">Queued...</div>
+        </div>
+
+        <div id="exportBtns" class="btn-row hidden">
+          <button id="exportCsvBtn" class="btn btn-ghost" type="button">Download CSV</button>
+          <button id="exportMp4Btn" class="btn btn-amber" type="button">Download Annotated MP4</button>
+        </div>
+      </section>
+    </aside>
+
+    <!-- MAIN WORKSPACE -->
+    <section class="workspace">
+      <!-- ALERT BANNER -->
+      <div id="alertBanner" class="alert-banner banner-idle">
+        <span id="alertText">STANDBY: Select a model and start Live Camera or analyze an uploaded video.</span>
+        <span id="alertRight" class="banner-badge">IDLE</span>
+      </div>
+      <div id="calGuardNotice" class="guard-notice hidden"></div>
+
+      <!-- VIDEO + TELEMETRY SPLIT -->
+      <div class="stage-telemetry-row">
+        <div class="video-panel panel">
+          <div class="panel-head">
+            <h2 id="stageTitle">Real-Time Camera Viewport</h2>
+            <span id="streamRateLbl" class="mono-muted">0.0 Hz | 0.0 ms</span>
+          </div>
+          <div class="video-stage">
+            <video id="liveVideo" autoplay playsinline muted class="stage-media mirror"></video>
+            <video id="uploadVideo" controls playsinline class="stage-media hidden"></video>
+            <canvas id="overlayCanvas" class="overlay-canvas"></canvas>
+            <div id="stagePlaceholder" class="stage-placeholder">
+              Click <strong>Start Camera</strong> for 60 FPS preview + 10.0 Hz monitoring, or switch to <strong>Video Upload Lab</strong>.
+            </div>
+          </div>
+          <div id="calProgressStrip" class="cal-strip hidden">
+            <div id="calProgressFill" class="cal-strip-fill"></div>
+          </div>
+        </div>
+
+        <!-- RIGHT TELEMETRY -->
+        <div class="telemetry-col">
+          <section class="panel">
+            <div class="panel-head">
+              <h2>Drowsiness Probability</h2>
+              <span id="activeModelTag" class="mono-accent">V4-StartupCal30s</span>
+            </div>
+            <div class="prob-big-row">
+              <span id="probBigVal" class="prob-big">---</span>
+              <span id="verdictPill" class="pill pill-muted">WAIT</span>
+            </div>
+            <div class="prob-gauge-bg">
+              <div id="probGaugeFill" class="prob-gauge-fill"></div>
+              <div id="probGaugeThr" class="prob-gauge-thr" style="left: 45%"></div>
+            </div>
+            <div class="kpi-grid">
+              <div class="kpi-card"><span class="kpi-lbl">Raw P(DROWSY)</span><span id="kpiRaw" class="kpi-val">---</span></div>
+              <div class="kpi-card"><span class="kpi-lbl">rel_ear</span><span id="kpiRelEar" class="kpi-val">---</span></div>
+              <div class="kpi-card"><span class="kpi-lbl">PERCLOS (15s)</span><span id="kpiPerclos" class="kpi-val">---</span></div>
+              <div class="kpi-card"><span class="kpi-lbl">Latency</span><span id="kpiLatency" class="kpi-val">---</span></div>
+              <div class="kpi-card"><span class="kpi-lbl">Face / Mesh</span><span id="kpiTracking" class="kpi-val">---</span></div>
+              <div class="kpi-card"><span class="kpi-lbl">Buffer State</span><span id="kpiBuffer" class="kpi-val">IDLE</span></div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <h2>ROI &amp; Ocular Patch Insets</h2>
+              <span class="muted">160×160 &amp; V3-B Patches</span>
+            </div>
+            <div class="insets-row">
+              <div class="inset-box">
+                <img id="roiImg" alt="160x160 Face ROI" />
+                <span>Face ROI (160×160)</span>
+              </div>
+              <div class="inset-stack">
+                <div class="inset-box small">
+                  <img id="eyesImg" class="pixelated" alt="Eye Pair 24x48" />
+                  <span>Eyes (24×48)</span>
+                </div>
+                <div class="inset-box small">
+                  <img id="mouthImg" class="pixelated" alt="Mouth 16x24" />
+                  <span>Mouth (16×24)</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <h2>30.0 s Temporal Attention</h2>
+              <span class="muted">[-30s → 0s]</span>
+            </div>
+            <div id="attnStrip" class="attn-strip"></div>
+            <div class="attn-axis"><span>-30s</span><span>-20s</span><span>-10s</span><span>Now (0s)</span></div>
+          </section>
+        </div>
+      </div>
+
+      <!-- TIMELINE CHART & UPLOAD COMPARISON -->
+      <section class="panel chart-panel">
+        <div class="panel-head">
+          <h2 id="chartTitle">Real-Time Kinematics &amp; P(DROWSY) Timeline</h2>
+          <span id="chartHint" class="muted">Live scrolling 60 s window</span>
+        </div>
+        <canvas id="timelineCanvas" height="190"></canvas>
+      </section>
+
+      <section id="uploadSummaryPanel" class="panel hidden">
+        <div class="panel-head">
+          <h2>Uploaded Video Summary &amp; Multi-Model Comparison</h2>
+          <span id="uploadSummaryMeta" class="muted"></span>
+        </div>
+        <div id="uploadKpiRow" class="upload-kpi-row"></div>
+        <div class="table-wrap">
+          <table class="cmp-table">
+            <thead>
+              <tr>
+                <th>Model</th>
+                <th>Threshold</th>
+                <th>Mean P(DROWSY)</th>
+                <th>Peak P(DROWSY)</th>
+                <th>% Above Thr</th>
+                <th>Verdict</th>
+              </tr>
+            </thead>
+            <tbody id="compareTbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

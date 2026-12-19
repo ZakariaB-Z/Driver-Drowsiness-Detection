@@ -1,0 +1,27 @@
+# Datasets, raw videos, and heavy numpy caches
+data/
+outputs/web_sessions/
+*.npy
+*.npz
+*.mp4
+!outputs/demo_videos/*.mp4
+*.avi
+*.mov
+*.mkv
+
+# Python & Jupyter
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+.pytest_cache/
+
+# Environments, secrets, and OS/IDE files
+.env
+.venv/
+venv/
+.vscode/
+.DS_Store
+Thumbs.db
+*.tmp
+*.log

@@ -1,0 +1,8 @@
+﻿name: drowsiness-detection
+channels:
+  - defaults
+dependencies:
+  - python=3.11
+  - pip
+  - protobuf[version='>=4.25.3,<5']
+

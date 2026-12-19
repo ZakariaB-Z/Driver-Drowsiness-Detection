@@ -1,0 +1,194 @@
+{
+  "V4-ZeroCal": {
+    "jit_path": "C:\\drowsiness-detection\\models\\v4_zerocal_ensemble_jit.pt",
+    "feature_names": [
+      "ear_mean",
+      "rel_ear",
+      "max_eye_rel_ear",
+      "rel_ear_asym",
+      "delta_rel_ear",
+      "accel_rel_ear",
+      "closure_streak_sec",
+      "perclos_5s",
+      "perclos_15s",
+      "rel_ear_std_15s",
+      "brow_rel",
+      "mar",
+      "mar_excess",
+      "delta_mar",
+      "pitch_dev",
+      "delta_pitch",
+      "pitch_std_5s",
+      "yaw_dev_abs",
+      "rel_eye_contrast",
+      "eye_vgrad_norm",
+      "eye_dark_iris_ratio",
+      "eye_motion_norm",
+      "mouth_dark_cavity",
+      "facemesh_valid",
+      "max_ear",
+      "delta_max_ear",
+      "raw_low_ear_5s",
+      "raw_low_ear_15s",
+      "max_ear_p10_5s",
+      "yawn_streak_5s",
+      "delta_yaw_abs",
+      "yaw_std_5s"
+    ],
+    "calibration": {
+      "temperature": 2.082,
+      "tuned_threshold": 0.55,
+      "uta_cal_ece": 0.0635,
+      "sust_cal_ece": 0.0326
+    },
+    "oof_metrics": {
+      "uta_oof_clip_auc": 0.7719,
+      "uta_oof_clip_acc": 0.6918,
+      "uta_oof_clip_rec": 0.6923,
+      "uta_oof_video_auc": 0.8202,
+      "sust_oof_clip_auc": 0.6839,
+      "sust_oof_driver14_auc": 0.6975,
+      "sust_oof_clip_acc": 0.6306,
+      "sust_oof_clip_rec": 0.4717,
+      "elapsed_sec": 77.5
+    },
+    "fold_summaries": [
+      {
+        "val_fold": "Fold4",
+        "epoch": 12.0,
+        "comb_auc": 0.7946,
+        "uta_auc": 0.8366,
+        "sust_auc": 0.7167,
+        "uta_acc": 0.6868,
+        "sust_acc": 0.6462,
+        "train_acc": 0.7564
+      },
+      {
+        "val_fold": "Fold1",
+        "epoch": 16.0,
+        "comb_auc": 0.7483,
+        "uta_auc": 0.7771,
+        "sust_auc": 0.6948,
+        "uta_acc": 0.6696,
+        "sust_acc": 0.6465,
+        "train_acc": 0.7791
+      },
+      {
+        "val_fold": "Fold2",
+        "epoch": 10.0,
+        "comb_auc": 0.7555,
+        "uta_auc": 0.8473,
+        "sust_auc": 0.5851,
+        "uta_acc": 0.7545,
+        "sust_acc": 0.5639,
+        "train_acc": 0.7177
+      },
+      {
+        "val_fold": "Fold3",
+        "epoch": 12.0,
+        "comb_auc": 0.7349,
+        "uta_auc": 0.7247,
+        "sust_auc": 0.7538,
+        "uta_acc": 0.6384,
+        "sust_acc": 0.6997,
+        "train_acc": 0.7912
+      }
+    ]
+  },
+  "V4-StartupCal30s": {
+    "jit_path": "C:\\drowsiness-detection\\models\\v4_startupcal30s_ensemble_jit.pt",
+    "feature_names": [
+      "ear_mean",
+      "rel_ear",
+      "max_eye_rel_ear",
+      "rel_ear_asym",
+      "delta_rel_ear",
+      "accel_rel_ear",
+      "closure_streak_sec",
+      "perclos_5s",
+      "perclos_15s",
+      "rel_ear_std_15s",
+      "brow_rel",
+      "mar",
+      "mar_excess",
+      "delta_mar",
+      "pitch_dev",
+      "delta_pitch",
+      "pitch_std_5s",
+      "yaw_dev_abs",
+      "rel_eye_contrast",
+      "eye_vgrad_norm",
+      "eye_dark_iris_ratio",
+      "eye_motion_norm",
+      "mouth_dark_cavity",
+      "facemesh_valid",
+      "max_ear",
+      "delta_max_ear",
+      "raw_low_ear_5s",
+      "raw_low_ear_15s",
+      "max_ear_p10_5s",
+      "yawn_streak_5s",
+      "delta_yaw_abs",
+      "yaw_std_5s"
+    ],
+    "calibration": {
+      "temperature": 1.3491,
+      "tuned_threshold": 0.35,
+      "uta_cal_ece": 0.0431,
+      "sust_cal_ece": 0.0748
+    },
+    "oof_metrics": {
+      "uta_oof_clip_auc": 0.8979,
+      "uta_oof_clip_acc": 0.8302,
+      "uta_oof_clip_rec": 0.9021,
+      "uta_oof_video_auc": 0.9473,
+      "sust_oof_clip_auc": 0.6769,
+      "sust_oof_driver14_auc": 0.703,
+      "sust_oof_clip_acc": 0.6274,
+      "sust_oof_clip_rec": 0.6912,
+      "elapsed_sec": 60.3
+    },
+    "fold_summaries": [
+      {
+        "val_fold": "Fold4",
+        "epoch": 7.0,
+        "comb_auc": 0.8631,
+        "uta_auc": 0.9,
+        "sust_auc": 0.777,
+        "uta_acc": 0.8629,
+        "sust_acc": 0.7061,
+        "train_acc": 0.7994
+      },
+      {
+        "val_fold": "Fold1",
+        "epoch": 20.0,
+        "comb_auc": 0.8751,
+        "uta_auc": 0.9494,
+        "sust_auc": 0.7019,
+        "uta_acc": 0.8651,
+        "sust_acc": 0.6797,
+        "train_acc": 0.8274
+      },
+      {
+        "val_fold": "Fold2",
+        "epoch": 5.0,
+        "comb_auc": 0.8085,
+        "uta_auc": 0.8992,
+        "sust_auc": 0.5968,
+        "uta_acc": 0.7685,
+        "sust_acc": 0.5413,
+        "train_acc": 0.7315
+      },
+      {
+        "val_fold": "Fold3",
+        "epoch": 4.0,
+        "comb_auc": 0.8438,
+        "uta_auc": 0.881,
+        "sust_auc": 0.757,
+        "uta_acc": 0.8154,
+        "sust_acc": 0.6977,
+        "train_acc": 0.7445
+      }
+    ]
+  }
+}

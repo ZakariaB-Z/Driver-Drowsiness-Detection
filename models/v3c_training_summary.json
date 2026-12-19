@@ -1,0 +1,128 @@
+{
+  "V3C-ZeroCal": {
+    "jit_path": "C:\\drowsiness-detection\\models\\v3c_zerocal_ensemble_jit.pt",
+    "calibration": {
+      "temperature": 1.255,
+      "tuned_threshold": 0.4,
+      "raw_nll": 0.5515,
+      "cal_nll": 0.5454,
+      "raw_ece": 0.0607,
+      "cal_ece": 0.067
+    },
+    "oof_metrics": {
+      "oof_clip_roc_auc": 0.804,
+      "oof_clip_acc": 0.7204,
+      "oof_clip_recall_drowsy": 0.7804,
+      "oof_clip_precision_drowsy": 0.698,
+      "oof_clip_f1": 0.7369,
+      "oof_clip_f2": 0.7624,
+      "oof_video_roc_auc": 0.8614,
+      "elapsed_sec": 42.5
+    },
+    "fold_summaries": [
+      {
+        "val_fold": "Fold4",
+        "epoch": 2.0,
+        "val_auc": 0.8671,
+        "val_acc": 0.7991,
+        "val_f1": 0.8076,
+        "val_recall": 0.8269,
+        "val_loss": 0.4889,
+        "train_acc": 0.6883
+      },
+      {
+        "val_fold": "Fold1",
+        "epoch": 21.0,
+        "val_auc": 0.8139,
+        "val_acc": 0.6929,
+        "val_f1": 0.6296,
+        "val_recall": 0.5287,
+        "val_loss": 0.669,
+        "train_acc": 0.812
+      },
+      {
+        "val_fold": "Fold2",
+        "epoch": 11.0,
+        "val_auc": 0.8759,
+        "val_acc": 0.8009,
+        "val_f1": 0.7957,
+        "val_recall": 0.7652,
+        "val_loss": 0.471,
+        "train_acc": 0.7463
+      },
+      {
+        "val_fold": "Fold3",
+        "epoch": 2.0,
+        "val_auc": 0.7485,
+        "val_acc": 0.6793,
+        "val_f1": 0.6867,
+        "val_recall": 0.7085,
+        "val_loss": 0.5858,
+        "train_acc": 0.7351
+      }
+    ]
+  },
+  "V3C-StartupCal30s": {
+    "jit_path": "C:\\drowsiness-detection\\models\\v3c_startupcal30s_ensemble_jit.pt",
+    "calibration": {
+      "temperature": 1.3436,
+      "tuned_threshold": 0.25,
+      "raw_nll": 0.4289,
+      "cal_nll": 0.4123,
+      "raw_ece": 0.0598,
+      "cal_ece": 0.0381
+    },
+    "oof_metrics": {
+      "oof_clip_roc_auc": 0.8964,
+      "oof_clip_acc": 0.8119,
+      "oof_clip_recall_drowsy": 0.9053,
+      "oof_clip_precision_drowsy": 0.7694,
+      "oof_clip_f1": 0.8319,
+      "oof_clip_f2": 0.8744,
+      "oof_video_roc_auc": 0.9498,
+      "elapsed_sec": 45.4
+    },
+    "fold_summaries": [
+      {
+        "val_fold": "Fold4",
+        "epoch": 17.0,
+        "val_auc": 0.9224,
+        "val_acc": 0.8555,
+        "val_f1": 0.8591,
+        "val_recall": 0.8429,
+        "val_loss": 0.3525,
+        "train_acc": 0.8106
+      },
+      {
+        "val_fold": "Fold1",
+        "epoch": 10.0,
+        "val_auc": 0.9122,
+        "val_acc": 0.8016,
+        "val_f1": 0.7714,
+        "val_recall": 0.6613,
+        "val_loss": 0.4591,
+        "train_acc": 0.7888
+      },
+      {
+        "val_fold": "Fold2",
+        "epoch": 10.0,
+        "val_auc": 0.9085,
+        "val_acc": 0.8117,
+        "val_f1": 0.8079,
+        "val_recall": 0.7624,
+        "val_loss": 0.4308,
+        "train_acc": 0.8779
+      },
+      {
+        "val_fold": "Fold3",
+        "epoch": 5.0,
+        "val_auc": 0.9269,
+        "val_acc": 0.8346,
+        "val_f1": 0.8553,
+        "val_recall": 0.9626,
+        "val_loss": 0.4387,
+        "train_acc": 0.7916
+      }
+    ]
+  }
+}

@@ -236,7 +236,12 @@ Generated on completely unseen consented (`Image Publishable = YES`) `Fold 5` dr
 
 ### Interactive Browser Web Cockpit ([`web/`](web/static/index.html) + [`run_web_app.bat`](run_web_app.bat))
 Run [`run_web_app.bat`](run_web_app.bat) (or `python -m uvicorn web.app:app --host 127.0.0.1 --port 8000`) and open `http://127.0.0.1:8000` to use the FastAPI + WebSocket browser cockpit across all 9 checkpoints:
-- **Live Camera Mode:** `getUserMedia` native preview + canvas face-box/FaceMesh overlays, `10.0 Hz` WebSocket inference, `1`–`9` hotkeys for mid-stream model hot-swapping, `25.0 s` unified calibration, Web Audio API alarm beep, `160×160` ROI & `V3-B` ocular patch insets, and a `30.0 s` temporal attention heatmap strip.
+- **Live Camera Mode:** `getUserMedia` native preview + canvas face-box/FaceMesh overlays, `10.0 Hz` WebSocket inference, `1`–`9` hotkeys for mid-stream model hot-swapping, `25.0 s` unified calibration, Web Audio API alarm beep, `160×160` ROI & `V3-B` ocular patch insets, and a `30.0 s` temporal attention heatmap strip. Defaults to **`V4-ZeroCal` (`thr = 0.50`)**.
+- **Toggleable Real-Time DMS Safeguards Layer (`ON` by default; Web toggle / Notebook 19 hotkey `G`):** Suppresses false `DROWSY` alerts during everyday camera use while preserving raw-model inspection when toggled `OFF`:
+  - *Cold-Start Warmup (`5.0 s`):* suppresses `WARNING` and `DROWSY ALERT` during the first `5.0 s` of valid frontal frames (with median left-padding instead of Frame-0 repetition) so startup blinks/exposure ramps never trigger instant alarms.
+  - *Head-Pose & Off-Axis Gate (`|yaw| > 22°`, `|pitch| > 20°`, or FaceMesh lost):* monotonic wrap-free 2D FaceMesh pose estimation; pauses `StartupCal30s` baseline accumulation, freezes the sliding biometric/patch buffer, decays `P(DROWSY)` toward neutral, and displays `LOOKING AWAY / HEAD TURNED (Tracking Paused)`.
+  - *Talking vs. Yawning Filter:* separates rapid mouth oscillation (`~2.5 s` window) from true sustained yawns (`MAR >= 0.58` held `>= 1.5 s`), clamping mouth cues only while eyes remain genuinely open (`TALKING FILTERED`) so real micro-sleeps still trigger alerts.
+  - *Sustained Confirmation Hysteresis (`3.5 s`):* requires `P(DROWSY) >= threshold` for `3.5` consecutive frontal seconds with an intermediate `WARNING` buildup state before firing `DROWSY ALERT`.
 - **Video Upload & Sample Lab:** Drag-and-drop video upload (or 1-click unseen `Fold 5` sample selector), **Smart Calibration Guard** (`>= 45 s` self-calibration, optional alert reference clip, or auto-fallback to `ZeroCal` on short `< 45 s` clips), multi-model overlay comparison, click-to-seek timeline chart, and 1-click **CSV / Annotated MP4** export.
 
 ---

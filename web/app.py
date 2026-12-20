@@ -20,6 +20,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .engine import (
+    DEFAULT_LIVE_MODEL,
     RESEARCH_DISCLAIMER,
     WEB_SESSIONS_DIR,
     ModelRegistry,
@@ -98,7 +99,8 @@ async def get_config():
         "device": reg.device.type,
         "device_name": reg.device_name,
         "models": reg.public_specs,
-        "default_model": "V4-StartupCal30s",
+        "default_model": DEFAULT_LIVE_MODEL,
+        "default_safeguards": True,
         "samples": public_samples,
         "has_live_calibration": has_live_cal,
         "disclaimer": RESEARCH_DISCLAIMER,
@@ -111,16 +113,19 @@ async def ws_live(websocket: WebSocket):
     await websocket.accept()
     reg = _get_registry()
 
-    q_model = websocket.query_params.get("model", "V4-StartupCal30s")
+    q_model = websocket.query_params.get("model", DEFAULT_LIVE_MODEL)
     if q_model not in reg.models:
-        q_model = "V4-StartupCal30s"
+        q_model = DEFAULT_LIVE_MODEL
     q_cal = float(websocket.query_params.get("calib_seconds", "25.0"))
+    q_sg_raw = websocket.query_params.get("safeguards", "1").strip().lower()
+    q_sg = q_sg_raw not in ("0", "false", "no", "off")
 
     processor = UnifiedStreamProcessor(
         registry=reg,
         initial_model_key=q_model,
         calib_seconds=max(3.0, min(60.0, q_cal)),
         infer_every_n=10,
+        enable_live_safeguards=q_sg,
     )
     tick_idx = 0
     await websocket.send_json({
@@ -129,6 +134,7 @@ async def ws_live(websocket: WebSocket):
         "threshold": processor.model_thresholds[processor.active_model_key],
         "calibrating": processor.calibrating,
         "is_calibrated": processor.is_calibrated,
+        "safeguards_enabled": processor.enable_live_safeguards,
     })
 
     try:
@@ -141,14 +147,19 @@ async def ws_live(websocket: WebSocket):
                 arr = np.frombuffer(msg["bytes"], dtype=np.uint8)
                 frame = cv2.imdecode(arr, cv2.IMREAD_COLOR)
                 if frame is None:
+                    await websocket.send_json({"type": "ack"})
                     continue
-                res = await asyncio.to_thread(
-                    processor.process_frame_10hz,
-                    frame,
-                    tick_idx,
-                    None,
-                    True,
-                )
+                try:
+                    res = await asyncio.to_thread(
+                        processor.process_frame_10hz,
+                        frame,
+                        tick_idx,
+                        None,
+                        True,
+                    )
+                except Exception as exc:
+                    await websocket.send_json({"type": "error", "detail": str(exc)})
+                    continue
                 tick_idx += 1
                 if res.get("just_finished_cal"):
                     bundle = processor.get_calibration_bundle()
@@ -173,15 +184,27 @@ async def ws_live(websocket: WebSocket):
                             "threshold": processor.model_thresholds[mk],
                             "calibrating": processor.calibrating,
                             "is_calibrated": processor.is_calibrated,
+                            "safeguards_enabled": processor.enable_live_safeguards,
                         })
                 elif action == "set_threshold":
-                    thr = processor.set_threshold(float(cmd.get("threshold", 0.45)), cmd.get("model_key"))
+                    thr = processor.set_threshold(float(cmd.get("threshold", 0.50)), cmd.get("model_key"))
                     await websocket.send_json({
                         "type": "state",
                         "active_model": processor.active_model_key,
                         "threshold": thr,
                         "calibrating": processor.calibrating,
                         "is_calibrated": processor.is_calibrated,
+                        "safeguards_enabled": processor.enable_live_safeguards,
+                    })
+                elif action == "set_safeguards":
+                    sg_on = processor.set_safeguards(bool(cmd.get("enabled", True)))
+                    await websocket.send_json({
+                        "type": "state",
+                        "active_model": processor.active_model_key,
+                        "threshold": processor.model_thresholds[processor.active_model_key],
+                        "calibrating": processor.calibrating,
+                        "is_calibrated": processor.is_calibrated,
+                        "safeguards_enabled": sg_on,
                     })
                 elif action == "start_calibration":
                     csec = float(cmd.get("calib_seconds", 25.0))
@@ -192,6 +215,7 @@ async def ws_live(websocket: WebSocket):
                         "threshold": processor.model_thresholds[processor.active_model_key],
                         "calibrating": True,
                         "is_calibrated": False,
+                        "safeguards_enabled": processor.enable_live_safeguards,
                     })
                 elif action == "reset":
                     needs_c = bool(reg.models[processor.active_model_key]["needs_cal"])
@@ -203,6 +227,7 @@ async def ws_live(websocket: WebSocket):
                         "threshold": processor.model_thresholds[processor.active_model_key],
                         "calibrating": processor.calibrating,
                         "is_calibrated": False,
+                        "safeguards_enabled": processor.enable_live_safeguards,
                     })
                 elif action == "ping":
                     await websocket.send_json({"type": "pong"})
@@ -222,11 +247,12 @@ async def upload_and_analyze(
     video: Optional[UploadFile] = File(None),
     ref_video: Optional[UploadFile] = File(None),
     sample_id: Optional[str] = Form(None),
-    primary_model: str = Form("V4-StartupCal30s"),
+    primary_model: str = Form(DEFAULT_LIVE_MODEL),
     compare_models: str = Form("[]"),
     threshold: Optional[str] = Form(None),
     calib_mode: str = Form("auto"),
     use_sample_paired_ref: bool = Form(True),
+    enable_safeguards: bool = Form(True),
 ):
     reg = _get_registry()
     if primary_model not in reg.models:
@@ -313,6 +339,7 @@ async def upload_and_analyze(
                 ref_video_path=ref_path,
                 live_cal_bundle=live_bundle,
                 progress_cb=_prog,
+                enable_live_safeguards=bool(enable_safeguards),
             )
             with JOBS_LOCK:
                 JOBS[job_id]["status"] = "done"

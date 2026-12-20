@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Driver Drowsiness Detection Cockpit (V1–V4)</title>
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=3" />
 </head>
 <body>
   <header class="topbar">
@@ -22,6 +22,7 @@
     </div>
 
     <div class="status-pills">
+      <span id="gatePill" class="pill pill-ok">Gate: NORMAL</span>
       <span id="devicePill" class="pill pill-muted">Device: Loading...</span>
       <span id="connPill" class="pill pill-muted">WS: Idle</span>
     </div>
@@ -51,10 +52,18 @@
           <button id="resetOofThrBtn" class="btn-xs" type="button">Reset OOF τ*</button>
         </div>
         <div class="slider-row">
-          <input type="range" id="thrSlider" min="0.05" max="0.95" step="0.05" value="0.45" />
-          <span id="thrVal" class="mono-val">0.45</span>
+          <input type="range" id="thrSlider" min="0.05" max="0.95" step="0.05" value="0.50" />
+          <span id="thrVal" class="mono-val">0.50</span>
         </div>
-        <div id="thrNote" class="helper-text">OOF τ*: 0.35 | Balanced demo default: 0.45</div>
+        <div id="thrNote" class="helper-text">OOF τ*: 0.35 | Live default: 0.50</div>
+        <div class="safeguard-row">
+          <label class="toggle-inline safeguard-toggle" title="Toggle Head-Pose Gate, Talking Filter & 3.5s Sustained Hysteresis (Hotkey: G)">
+            <input type="checkbox" id="safeguardsChk" checked />
+            <span id="safeguardsLbl">Real-Time Safeguards: ON</span>
+          </label>
+          <span class="mc-hotkey" title="Keyboard shortcut">G</span>
+        </div>
+        <div class="helper-text">Pose gate (|yaw|&gt;22°, |pitch|&gt;20°), talking filter, 2.8 s confirm.</div>
       </section>
 
       <!-- LIVE CAMERA CONTROLS -->
@@ -170,7 +179,7 @@
           <section class="panel">
             <div class="panel-head">
               <h2>Drowsiness Probability</h2>
-              <span id="activeModelTag" class="mono-accent">V4-StartupCal30s</span>
+              <span id="activeModelTag" class="mono-accent">V4-ZeroCal</span>
             </div>
             <div class="prob-big-row">
               <span id="probBigVal" class="prob-big">---</span>
@@ -178,7 +187,7 @@
             </div>
             <div class="prob-gauge-bg">
               <div id="probGaugeFill" class="prob-gauge-fill"></div>
-              <div id="probGaugeThr" class="prob-gauge-thr" style="left: 45%"></div>
+              <div id="probGaugeThr" class="prob-gauge-thr" style="left: 50%"></div>
             </div>
             <div class="kpi-grid">
               <div class="kpi-card"><span class="kpi-lbl">Raw P(DROWSY)</span><span id="kpiRaw" class="kpi-val">---</span></div>
@@ -258,6 +267,6 @@
     </section>
   </main>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=3"></script>
 </body>
 </html>

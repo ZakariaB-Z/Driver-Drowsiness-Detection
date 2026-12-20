@@ -5,12 +5,14 @@
   const state = {
     mode: "live", // "live" | "upload"
     config: null,
-    activeModel: "V4-StartupCal30s",
+    activeModel: "V4-ZeroCal",
+    safeguardsEnabled: true,
     thresholds: {},
     ws: null,
     liveStream: null,
     captureTimer: null,
     awaitingReply: false,
+    lastSendTs: 0,
     liveHistory: [], // last 60s (600 pts)
     liveStartTs: 0,
     lastBeepTs: 0,
@@ -25,6 +27,7 @@
   const el = {
     tabLiveBtn: $("tabLiveBtn"),
     tabUploadBtn: $("tabUploadBtn"),
+    gatePill: $("gatePill"),
     devicePill: $("devicePill"),
     connPill: $("connPill"),
     modelList: $("modelList"),
@@ -33,6 +36,8 @@
     thrVal: $("thrVal"),
     thrNote: $("thrNote"),
     resetOofThrBtn: $("resetOofThrBtn"),
+    safeguardsChk: $("safeguardsChk"),
+    safeguardsLbl: $("safeguardsLbl"),
     liveControlsPanel: $("liveControlsPanel"),
     uploadControlsPanel: $("uploadControlsPanel"),
     camSelect: $("camSelect"),
@@ -159,7 +164,7 @@
     models.forEach((m) => {
       const lbl = document.createElement("label");
       lbl.className = "toggle-inline";
-      const checked = ["V4-ZeroCal", "V2-ZeroCal", "V1-Baseline"].includes(m.key) ? "checked" : "";
+      const checked = ["V4-StartupCal30s", "V2-ZeroCal", "V1-Baseline"].includes(m.key) ? "checked" : "";
       lbl.innerHTML = `<input type="checkbox" class="cmp-chk" value="${m.key}" ${checked}/><span>${m.key}</span>`;
       el.compareBox.appendChild(lbl);
     });
@@ -185,9 +190,28 @@
     });
   }
 
+  function syncSafeguardsUi() {
+    el.safeguardsChk.checked = state.safeguardsEnabled;
+    el.safeguardsLbl.textContent = state.safeguardsEnabled ? "Real-Time Safeguards: ON" : "Real-Time Safeguards: OFF (Raw)";
+    const row = el.safeguardsChk.closest(".safeguard-row");
+    if (row) row.classList.toggle("off", !state.safeguardsEnabled);
+    if (!state.safeguardsEnabled) {
+      el.gatePill.textContent = "Safeguards: OFF (Raw)";
+      el.gatePill.className = "pill pill-warn";
+    }
+  }
+
+  function setSafeguards(enabled) {
+    state.safeguardsEnabled = Boolean(enabled);
+    syncSafeguardsUi();
+    if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+      state.ws.send(JSON.stringify({ action: "set_safeguards", enabled: state.safeguardsEnabled }));
+    }
+  }
+
   function syncThresholdUi() {
     const spec = getModelSpec(state.activeModel);
-    const thr = state.thresholds[state.activeModel] ?? spec?.default_threshold ?? 0.45;
+    const thr = state.thresholds[state.activeModel] ?? spec?.default_threshold ?? 0.50;
     el.thrSlider.value = thr.toFixed(2);
     el.thrVal.textContent = thr.toFixed(2);
     el.probGaugeThr.style.left = `${Math.round(thr * 100)}%`;
@@ -292,13 +316,26 @@
   }
 
   function applyTelemetryToHud(d, videoEl, mirror) {
-    const thr = d.threshold ?? state.thresholds[d.active_model || state.activeModel] ?? 0.45;
+    const thr = d.threshold ?? state.thresholds[d.active_model || state.activeModel] ?? 0.50;
     const sp = d.smoothed_prob;
     const rp = d.raw_prob;
+    const gateState = d.gate_state || (d.state === 1 ? "DROWSY_ALERT" : "NORMAL");
+    const gateLabel = d.gate_label || (d.state === 1 ? "DROWSY ALERT" : "NORMAL");
+    const sgOn = d.safeguards_enabled !== undefined ? Boolean(d.safeguards_enabled) : state.safeguardsEnabled;
 
     let boxColor = "#38bdf8";
+    let pillText = gateLabel;
+    let pillCls = "pill pill-ok";
     el.alertBanner.className = "alert-banner ";
-    if (d.calibrating) {
+    if (gateState === "HEAD_TURNED") {
+      el.alertBanner.classList.add("banner-away");
+      el.alertText.textContent = d.banner || "LOOKING AWAY / HEAD TURNED (Tracking Paused)";
+      el.alertRight.textContent = "HEAD TURNED";
+      el.calProgressStrip.classList.add("hidden");
+      pillText = "HEAD TURNED / LOOKING AWAY";
+      pillCls = "pill pill-away";
+      boxColor = "#818cf8";
+    } else if (d.calibrating) {
       el.alertBanner.classList.add("banner-cal");
       el.alertText.textContent =
         d.face_valid === 1 && d.fm_valid === 1
@@ -307,48 +344,77 @@
       el.alertRight.textContent = `CAL ${(d.calib_progress * 100).toFixed(0)}%`;
       el.calProgressStrip.classList.remove("hidden");
       el.calProgressFill.style.width = `${Math.round(d.calib_progress * 100)}%`;
+      pillText = "CALIBRATING";
+      pillCls = "pill pill-warn";
       boxColor = "#f59e0b";
     } else {
       el.calProgressStrip.classList.add("hidden");
-      if (!d.buffer_ready) {
+      if (gateState === "WARMUP" || !d.buffer_ready) {
         el.alertBanner.classList.add("banner-idle");
-        el.alertText.textContent = "WARMING UP TEMPORAL BUFFER (3.0 s minimum)...";
-        el.alertRight.textContent = "WARMUP";
+        el.alertText.textContent = d.banner || "WARMING UP (5.0 s) — Look naturally at camera...";
+        el.alertRight.textContent = "WARMING UP";
+        pillText = "WARMING UP";
+        pillCls = "pill pill-warn";
         boxColor = "#94a3b8";
-      } else if (d.state === 1) {
+      } else if (d.state === 1 || gateState === "DROWSY_ALERT") {
         el.alertBanner.classList.add("banner-drowsy");
         el.alertText.textContent = d.banner || "WARNING: DROWSINESS DETECTED!";
-        el.alertRight.textContent = "DROWSY";
+        el.alertRight.textContent = "DROWSY ALERT";
+        pillText = "DROWSY ALERT";
+        pillCls = "pill pill-danger";
         boxColor = "#ef4444";
         if (state.mode === "live") playWebAudioBeep();
+      } else if (gateState === "WARNING") {
+        el.alertBanner.classList.add("banner-warn");
+        el.alertText.textContent = d.banner || "WARNING: Drowsiness signs building...";
+        el.alertRight.textContent = "WARNING";
+        pillText = "WARNING";
+        pillCls = "pill pill-warn";
+        boxColor = "#f59e0b";
+      } else if (gateState === "TALKING_FILTERED") {
+        el.alertBanner.classList.add("banner-talk");
+        el.alertText.textContent = d.banner || "NORMAL STATE: Talking detected (mouth motion filtered).";
+        el.alertRight.textContent = "TALKING";
+        pillText = "TALKING FILTERED";
+        pillCls = "pill pill-info";
+        boxColor = "#38bdf8";
       } else {
         el.alertBanner.classList.add("banner-normal");
         el.alertText.textContent = d.banner || "NORMAL STATE: No signs of drowsiness detected.";
         el.alertRight.textContent = "NORMAL";
+        pillText = "NORMAL";
+        pillCls = "pill pill-ok";
         boxColor = "#22c55e";
       }
     }
 
     el.activeModelTag.textContent = d.active_model || state.activeModel;
-    if (sp !== null && sp !== undefined && !d.calibrating) {
+    if (sp !== null && sp !== undefined && !d.calibrating && d.buffer_ready && gateState !== "WARMUP") {
       el.probBigVal.textContent = sp.toFixed(3);
       el.probGaugeFill.style.width = `${Math.round(Math.max(0, Math.min(1, sp)) * 100)}%`;
-      el.probGaugeFill.style.background = sp >= thr ? "#ef4444" : "#22c55e";
-      el.verdictPill.textContent = d.class_name;
-      el.verdictPill.className = `pill ${d.state === 1 ? "pill-danger" : "pill-ok"}`;
+      el.probGaugeFill.style.background = gateState === "HEAD_TURNED" ? "#818cf8" : (sp >= thr ? "#ef4444" : "#22c55e");
     } else {
       el.probBigVal.textContent = "---";
       el.probGaugeFill.style.width = "0%";
-      el.verdictPill.textContent = d.calibrating ? "CALIB" : "WARM";
-      el.verdictPill.className = "pill pill-warn";
+    }
+    el.verdictPill.textContent = pillText;
+    el.verdictPill.className = pillCls;
+
+    if (sgOn) {
+      el.gatePill.textContent = `Gate: ${gateLabel}`;
+      el.gatePill.className = pillCls;
+    } else {
+      el.gatePill.textContent = "Safeguards: OFF (Raw)";
+      el.gatePill.className = "pill pill-warn";
     }
 
+    const poseTxt = (d.yaw_deg !== undefined && d.pitch_deg !== undefined) ? `Y:${d.yaw_deg.toFixed(0)}° P:${d.pitch_deg.toFixed(0)}°` : "";
     el.kpiRaw.textContent = rp !== null && rp !== undefined ? rp.toFixed(3) : "---";
     el.kpiRelEar.textContent = d.rel_ear !== undefined ? d.rel_ear.toFixed(2) : "---";
     el.kpiPerclos.textContent = d.perclos_15s !== undefined ? d.perclos_15s.toFixed(2) : "---";
     el.kpiLatency.textContent = d.infer_ms ? `${d.infer_ms.toFixed(1)} ms` : "---";
-    el.kpiTracking.textContent = `${d.face_valid ? "Face OK" : "No Face"} / ${d.fm_valid ? "Mesh OK" : "--"}`;
-    el.kpiBuffer.textContent = d.calibrating ? "CALIB" : d.buffer_ready ? "READY" : "WARMING";
+    el.kpiTracking.textContent = poseTxt || `${d.face_valid ? "Face OK" : "No Face"} / ${d.fm_valid ? "Mesh OK" : "--"}`;
+    el.kpiBuffer.textContent = gateState === "HEAD_TURNED" ? "PAUSED" : (d.calibrating ? "CALIB" : d.buffer_ready ? "READY" : "WARMING");
     el.streamRateLbl.textContent = `10.0 Hz | ${d.infer_ms ? d.infer_ms.toFixed(1) : "0.0"} ms`;
 
     if (d.roi_b64) el.roiImg.src = d.roi_b64;
@@ -459,7 +525,7 @@
     const pts = state.liveHistory;
     const t0 = pts.length ? pts[0].t : 0;
     const span = pts.length ? Math.max(10.0, pts[pts.length - 1].t - t0) : 10.0;
-    const thr = state.thresholds[state.activeModel] ?? 0.45;
+    const thr = state.thresholds[state.activeModel] ?? 0.50;
     drawTimeline(
       [{ name: state.activeModel, color: "#38bdf8", pts: pts.map((p) => [p.t - t0, p.calibrating ? null : p.prob]) }],
       span,
@@ -520,7 +586,7 @@
       await refreshCameraDevices();
 
       const proto = location.protocol === "https:" ? "wss" : "ws";
-      const wsUrl = `${proto}://${location.host}/ws/live?model=${encodeURIComponent(state.activeModel)}&calib_seconds=25`;
+      const wsUrl = `${proto}://${location.host}/ws/live?model=${encodeURIComponent(state.activeModel)}&calib_seconds=25&safeguards=${state.safeguardsEnabled ? 1 : 0}`;
       state.ws = new WebSocket(wsUrl);
       state.liveHistory = [];
       state.liveStartTs = performance.now();
@@ -534,21 +600,43 @@
         }
       };
       state.ws.onclose = () => {
+        state.awaitingReply = false;
         el.connPill.textContent = "WS: Closed";
         el.connPill.className = "pill pill-muted";
       };
+      state.ws.onerror = () => {
+        state.awaitingReply = false;
+        el.connPill.textContent = "WS: Error";
+        el.connPill.className = "pill pill-danger";
+      };
       state.ws.onmessage = (evt) => {
         const d = JSON.parse(evt.data);
+        if (d.type === "ack" || d.type === "error") {
+          state.awaitingReply = false;
+          if (d.type === "error") console.warn("WS error:", d.detail);
+          return;
+        }
+        if (d.type === "state") {
+          if (d.safeguards_enabled !== undefined) {
+            state.safeguardsEnabled = Boolean(d.safeguards_enabled);
+            syncSafeguardsUi();
+          }
+          if (d.threshold !== undefined && d.active_model) {
+            state.thresholds[d.active_model] = d.threshold;
+            syncThresholdUi();
+          }
+          return;
+        }
         if (d.type === "telemetry") {
           state.awaitingReply = false;
           applyTelemetryToHud(d, el.liveVideo, el.mirrorChk.checked);
           const tSec = (performance.now() - state.liveStartTs) / 1000.0;
           state.liveHistory.push({
             t: tSec,
-            prob: d.smoothed_prob,
+            prob: (d.calibrating || !d.buffer_ready || d.gate_state === "WARMUP") ? null : d.smoothed_prob,
             rel_ear: d.rel_ear,
             perclos: d.perclos_15s,
-            calibrating: d.calibrating,
+            calibrating: d.calibrating || !d.buffer_ready,
           });
           if (state.liveHistory.length > 600) state.liveHistory.shift();
           drawLiveTimeline();
@@ -561,7 +649,14 @@
       const offscreen = document.createElement("canvas");
       const offCtx = offscreen.getContext("2d");
       state.captureTimer = setInterval(() => {
-        if (!state.ws || state.ws.readyState !== WebSocket.OPEN || state.awaitingReply) return;
+        if (!state.ws || state.ws.readyState !== WebSocket.OPEN) return;
+        if (state.awaitingReply) {
+          if ((performance.now() - state.lastSendTs) > 3000) {
+            state.awaitingReply = false;
+          } else {
+            return;
+          }
+        }
         const vw = el.liveVideo.videoWidth;
         const vh = el.liveVideo.videoHeight;
         if (!vw || !vh) return;
@@ -573,6 +668,7 @@
         }
         offCtx.drawImage(el.liveVideo, 0, 0, tw, th);
         state.awaitingReply = true;
+        state.lastSendTs = performance.now();
         offscreen.toBlob(
           (blob) => {
             if (blob && state.ws && state.ws.readyState === WebSocket.OPEN) {
@@ -628,6 +724,7 @@
     if (thr !== undefined) fd.append("threshold", String(thr));
     fd.append("calib_mode", el.calibModeSelect.value);
     fd.append("use_sample_paired_ref", el.usePairedRefChk.checked ? "true" : "false");
+    fd.append("enable_safeguards", state.safeguardsEnabled ? "true" : "false");
     if (el.refFileInput.files[0]) fd.append("ref_video", el.refFileInput.files[0]);
 
     el.analyzeBtn.disabled = true;
@@ -738,7 +835,12 @@
         smoothed_prob: row.smoothed_prob,
         state: row.state,
         class_name: row.class_name,
-        banner: row.state === 1 ? "WARNING: DROWSINESS DETECTED! Please stop driving in a safe place and take a rest." : "NORMAL STATE: No signs of drowsiness detected.",
+        gate_state: row.gate_state,
+        gate_label: row.gate_label,
+        yaw_deg: row.yaw_deg,
+        pitch_deg: row.pitch_deg,
+        safeguards_enabled: state.safeguardsEnabled,
+        banner: row.banner || (row.state === 1 ? "WARNING: DROWSINESS DETECTED! Please stop driving in a safe place and take a rest." : "NORMAL STATE: No signs of drowsiness detected."),
         calibrating: row.calibrating,
         calib_progress: 0,
         calib_secs_left: 0,
@@ -772,9 +874,11 @@
       state.thresholds[m.key] = m.default_threshold;
     });
     state.activeModel = state.config.default_model;
+    state.safeguardsEnabled = state.config.default_safeguards !== false;
     renderModelDeck();
     renderCompareBox();
     syncThresholdUi();
+    syncSafeguardsUi();
 
     el.sampleSelect.innerHTML = `<option value="">-- Choose an unseen Fold-5 clip --</option>`;
     state.config.samples.forEach((s) => {
@@ -813,6 +917,7 @@
     el.mirrorChk.onchange = () => {
       el.liveVideo.classList.toggle("mirror", el.mirrorChk.checked);
     };
+    el.safeguardsChk.onchange = () => setSafeguards(el.safeguardsChk.checked);
     el.startCamBtn.onclick = startLiveCamera;
     el.stopCamBtn.onclick = stopLiveCamera;
     el.recalBtn.onclick = () => state.ws?.readyState === 1 && state.ws.send(JSON.stringify({ action: "start_calibration", calib_seconds: 25 }));
@@ -861,6 +966,10 @@
 
     window.addEventListener("keydown", (e) => {
       if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
+      if (e.key === "g" || e.key === "G") {
+        setSafeguards(!state.safeguardsEnabled);
+        return;
+      }
       const match = (state.config?.models || []).find((m) => m.hotkey === e.key);
       if (match) selectModel(match.key);
     });

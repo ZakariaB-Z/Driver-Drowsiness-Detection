@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Driver Drowsiness Detection Cockpit (V1–V4)</title>
-  <link rel="stylesheet" href="/static/styles.css?v=3" />
+  <link rel="stylesheet" href="/static/styles.css?v=4" />
 </head>
 <body>
   <header class="topbar">
@@ -18,6 +18,7 @@
 
     <div class="mode-tabs" role="tablist">
       <button id="tabLiveBtn" class="tab-btn active" data-mode="live">Live Camera</button>
+      <button id="tabSimBtn" class="tab-btn" data-mode="simulate">Simulation Temps Réel</button>
       <button id="tabUploadBtn" class="tab-btn" data-mode="upload">Video Upload Lab</button>
     </div>
 
@@ -88,6 +89,46 @@
           <label class="toggle-inline"><input type="checkbox" id="contoursChk" checked /><span>FaceMesh Contours</span></label>
           <label class="toggle-inline"><input type="checkbox" id="beepChk" checked /><span>Web Audio Alarm</span></label>
         </div>
+      </section>
+
+      <!-- REAL-TIME VIDEO SIMULATION CONTROLS -->
+      <section id="simControlsPanel" class="panel hidden">
+        <div class="panel-head">
+          <h2>Simulation Vidéo Temps Réel</h2>
+        </div>
+
+        <label class="field-label" for="simDemoSelect">Vidéo de démo vérifiée (Fold 5)</label>
+        <select id="simDemoSelect" class="input-ctrl"></select>
+
+        <div id="simDropZone" class="drop-zone sim-drop">
+          <input type="file" id="simFileInput" accept=".mp4,.mov,.m4v,.avi,.mkv,.webm" hidden />
+          <p class="dz-title">Ou glissez une vidéo ici / <button id="browseSimBtn" class="link-btn" type="button">parcourir</button></p>
+          <p id="simSelectedFileLbl" class="dz-sub">Source active : démo sélectionnée (.mp4, .avi, .mov)</p>
+        </div>
+
+        <div class="btn-row">
+          <button id="startSimBtn" class="btn btn-primary" type="button">Démarrer</button>
+          <button id="pauseSimBtn" class="btn btn-amber" type="button" disabled>Pause</button>
+          <button id="stopSimBtn" class="btn btn-danger" type="button" disabled>Stop</button>
+        </div>
+        <div class="btn-row">
+          <button id="restartSimBtn" class="btn btn-ghost" type="button" disabled>Rejouer 0:00</button>
+          <button id="simRecalBtn" class="btn btn-ghost" type="button" disabled>Calibrer 25s</button>
+        </div>
+
+        <div class="prog-wrap">
+          <div class="sim-meta-row">
+            <span id="simStatusLbl" class="muted">En attente</span>
+            <span id="simTimeLbl" class="mono-muted">0.0s / 0.0s</span>
+          </div>
+          <div class="prog-bar-bg"><div id="simProgFill" class="prog-bar-fill"></div></div>
+        </div>
+
+        <div class="check-grid">
+          <label class="toggle-inline"><input type="checkbox" id="simContoursChk" checked /><span>FaceMesh Contours</span></label>
+          <label class="toggle-inline"><input type="checkbox" id="simBeepChk" checked /><span>Web Audio Alarm</span></label>
+        </div>
+        <div class="helper-text">Lecture cadencée à 10.0 Hz réels. Espace : Pause/Reprendre, 1–9 : Modèle, G : Safeguards.</div>
       </section>
 
       <!-- VIDEO UPLOAD CONTROLS -->
@@ -163,10 +204,11 @@
           </div>
           <div class="video-stage">
             <video id="liveVideo" autoplay playsinline muted class="stage-media mirror"></video>
+            <img id="simFrameImg" class="stage-media hidden" alt="Real-time video simulation stream" />
             <video id="uploadVideo" controls playsinline class="stage-media hidden"></video>
             <canvas id="overlayCanvas" class="overlay-canvas"></canvas>
             <div id="stagePlaceholder" class="stage-placeholder">
-              Click <strong>Start Camera</strong> for 60 FPS preview + 10.0 Hz monitoring, or switch to <strong>Video Upload Lab</strong>.
+              Click <strong>Start Camera</strong> for 60 FPS preview + 10.0 Hz monitoring, switch to <strong>Simulation Temps Réel</strong>, or open <strong>Video Upload Lab</strong>.
             </div>
           </div>
           <div id="calProgressStrip" class="cal-strip hidden">
@@ -267,6 +309,6 @@
     </section>
   </main>
 
-  <script src="/static/app.js?v=3"></script>
+  <script src="/static/app.js?v=4"></script>
 </body>
 </html>

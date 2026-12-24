@@ -3,7 +3,7 @@
 
   const PALETTE = ["#38bdf8", "#f59e0b", "#a78bfa", "#34d399", "#f472b6", "#fb7185"];
   const state = {
-    mode: "live", // "live" | "upload"
+    mode: "live", // "live" | "simulate" | "upload"
     config: null,
     activeModel: "V4-ZeroCal",
     safeguardsEnabled: true,
@@ -15,6 +15,13 @@
     lastSendTs: 0,
     liveHistory: [], // last 60s (600 pts)
     liveStartTs: 0,
+    simHistory: [], // last 60s (600 pts)
+    simSelectedFile: null,
+    simUploadedId: null,
+    simRunning: false,
+    simPaused: false,
+    simHasFrame: false,
+    simDurationSec: 0,
     lastBeepTs: 0,
     audioCtx: null,
     selectedFile: null,
@@ -26,6 +33,7 @@
   const $ = (id) => document.getElementById(id);
   const el = {
     tabLiveBtn: $("tabLiveBtn"),
+    tabSimBtn: $("tabSimBtn"),
     tabUploadBtn: $("tabUploadBtn"),
     gatePill: $("gatePill"),
     devicePill: $("devicePill"),
@@ -39,6 +47,7 @@
     safeguardsChk: $("safeguardsChk"),
     safeguardsLbl: $("safeguardsLbl"),
     liveControlsPanel: $("liveControlsPanel"),
+    simControlsPanel: $("simControlsPanel"),
     uploadControlsPanel: $("uploadControlsPanel"),
     camSelect: $("camSelect"),
     startCamBtn: $("startCamBtn"),
@@ -48,6 +57,21 @@
     mirrorChk: $("mirrorChk"),
     contoursChk: $("contoursChk"),
     beepChk: $("beepChk"),
+    simDemoSelect: $("simDemoSelect"),
+    simDropZone: $("simDropZone"),
+    simFileInput: $("simFileInput"),
+    browseSimBtn: $("browseSimBtn"),
+    simSelectedFileLbl: $("simSelectedFileLbl"),
+    startSimBtn: $("startSimBtn"),
+    pauseSimBtn: $("pauseSimBtn"),
+    stopSimBtn: $("stopSimBtn"),
+    restartSimBtn: $("restartSimBtn"),
+    simRecalBtn: $("simRecalBtn"),
+    simStatusLbl: $("simStatusLbl"),
+    simTimeLbl: $("simTimeLbl"),
+    simProgFill: $("simProgFill"),
+    simContoursChk: $("simContoursChk"),
+    simBeepChk: $("simBeepChk"),
     dropZone: $("dropZone"),
     videoFileInput: $("videoFileInput"),
     browseVideoBtn: $("browseVideoBtn"),
@@ -71,6 +95,7 @@
     stageTitle: $("stageTitle"),
     streamRateLbl: $("streamRateLbl"),
     liveVideo: $("liveVideo"),
+    simFrameImg: $("simFrameImg"),
     uploadVideo: $("uploadVideo"),
     overlayCanvas: $("overlayCanvas"),
     stagePlaceholder: $("stagePlaceholder"),
@@ -126,7 +151,8 @@
   }
 
   function playWebAudioBeep() {
-    if (!el.beepChk.checked) return;
+    const beepEnabled = state.mode === "simulate" ? el.simBeepChk.checked : el.beepChk.checked;
+    if (!beepEnabled) return;
     const now = performance.now();
     if (now - state.lastBeepTs < 2000) return;
     state.lastBeepTs = now;
@@ -237,28 +263,49 @@
   }
 
   function setMode(newMode) {
+    if (state.mode === "live" && newMode !== "live" && state.liveStream) {
+      stopLiveCamera();
+    }
+    if (state.mode === "simulate" && newMode !== "simulate" && state.simRunning) {
+      stopSimulation();
+    }
     state.mode = newMode;
     const isLive = newMode === "live";
+    const isSim = newMode === "simulate";
+    const isUpload = newMode === "upload";
     el.tabLiveBtn.classList.toggle("active", isLive);
-    el.tabUploadBtn.classList.toggle("active", !isLive);
+    el.tabSimBtn.classList.toggle("active", isSim);
+    el.tabUploadBtn.classList.toggle("active", isUpload);
     el.liveControlsPanel.classList.toggle("hidden", !isLive);
-    el.uploadControlsPanel.classList.toggle("hidden", isLive);
+    el.simControlsPanel.classList.toggle("hidden", !isSim);
+    el.uploadControlsPanel.classList.toggle("hidden", !isUpload);
     el.liveVideo.classList.toggle("hidden", !isLive);
-    el.uploadVideo.classList.toggle("hidden", isLive);
-    el.uploadSummaryPanel.classList.toggle("hidden", isLive || !state.uploadResult);
-    el.stageTitle.textContent = isLive ? "Real-Time Camera Viewport" : "Uploaded Video Playback Stage";
-    el.chartTitle.textContent = isLive
-      ? "Real-Time Kinematics & P(DROWSY) Timeline"
-      : "Full-Video Timeline (Click anywhere on chart to seek)";
-    el.chartHint.textContent = isLive ? "Live scrolling 60 s window" : "Click chart to jump playback";
-    el.calGuardNotice.classList.toggle("hidden", isLive || !el.calGuardNotice.textContent);
+    el.simFrameImg.classList.toggle("hidden", !isSim || !state.simHasFrame);
+    el.uploadVideo.classList.toggle("hidden", !isUpload);
+    el.uploadSummaryPanel.classList.toggle("hidden", !isUpload || !state.uploadResult);
+
     if (isLive) {
+      el.stageTitle.textContent = "Real-Time Camera Viewport";
+      el.chartTitle.textContent = "Real-Time Kinematics & P(DROWSY) Timeline";
+      el.chartHint.textContent = "Live scrolling 60 s window";
       el.stagePlaceholder.classList.toggle("hidden", Boolean(state.liveStream));
       drawLiveTimeline();
+    } else if (isSim) {
+      el.stageTitle.textContent = "Simulation Vidéo Temps Réel (10.0 Hz)";
+      el.chartTitle.textContent = "Real-Time Simulation Kinematics & P(DROWSY) Timeline";
+      el.chartHint.textContent = "Live scrolling 60 s window";
+      el.stagePlaceholder.classList.toggle("hidden", state.simHasFrame || state.simRunning);
+      const ctx = el.overlayCanvas.getContext("2d");
+      ctx.clearRect(0, 0, el.overlayCanvas.width, el.overlayCanvas.height);
+      drawLiveTimeline();
     } else {
+      el.stageTitle.textContent = "Uploaded Video Playback Stage";
+      el.chartTitle.textContent = "Full-Video Timeline (Click anywhere on chart to seek)";
+      el.chartHint.textContent = "Click chart to jump playback";
       el.stagePlaceholder.classList.toggle("hidden", Boolean(state.uploadJobId));
       drawUploadTimeline();
     }
+    el.calGuardNotice.classList.toggle("hidden", !isUpload || !el.calGuardNotice.textContent);
   }
 
   function drawOverlay(videoEl, xyxyNorm, contoursNorm, boxColor, mirror) {
@@ -271,7 +318,7 @@
     }
     const ctx = canvas.getContext("2d");
     ctx.clearRect(0, 0, cw, ch);
-    if (!xyxyNorm || xyxyNorm.length !== 4) return;
+    if (!videoEl || !xyxyNorm || xyxyNorm.length !== 4) return;
 
     const vw = videoEl.videoWidth || 16;
     const vh = videoEl.videoHeight || 9;
@@ -363,7 +410,7 @@
         pillText = "DROWSY ALERT";
         pillCls = "pill pill-danger";
         boxColor = "#ef4444";
-        if (state.mode === "live") playWebAudioBeep();
+        if (state.mode === "live" || state.mode === "simulate") playWebAudioBeep();
       } else if (gateState === "WARNING") {
         el.alertBanner.classList.add("banner-warn");
         el.alertText.textContent = d.banner || "WARNING: Drowsiness signs building...";
@@ -521,8 +568,8 @@
   }
 
   function drawLiveTimeline() {
-    if (state.mode !== "live") return;
-    const pts = state.liveHistory;
+    if (state.mode !== "live" && state.mode !== "simulate") return;
+    const pts = state.mode === "simulate" ? state.simHistory : state.liveHistory;
     const t0 = pts.length ? pts[0].t : 0;
     const span = pts.length ? Math.max(10.0, pts[pts.length - 1].t - t0) : 10.0;
     const thr = state.thresholds[state.activeModel] ?? 0.50;
@@ -707,6 +754,196 @@
     if (state.mode === "live") el.stagePlaceholder.classList.remove("hidden");
   }
 
+  function syncSimButtons() {
+    el.startSimBtn.disabled = state.simRunning;
+    el.pauseSimBtn.disabled = !state.simRunning;
+    el.stopSimBtn.disabled = !state.simRunning;
+    el.restartSimBtn.disabled = !state.simRunning;
+    el.simRecalBtn.disabled = !state.simRunning;
+    el.pauseSimBtn.textContent = state.simPaused ? "Reprendre" : "Pause";
+  }
+
+  async function startSimulation() {
+    stopSimulation();
+    let qs = new URLSearchParams();
+    if (state.simSelectedFile) {
+      let simId = state.simUploadedId;
+      if (!simId) {
+        el.simStatusLbl.textContent = "Téléversement...";
+        el.startSimBtn.disabled = true;
+        const fd = new FormData();
+        fd.append("video", state.simSelectedFile);
+        const resp = await fetch("/api/simulate/upload", { method: "POST", body: fd });
+        if (!resp.ok) {
+          const err = await resp.json().catch(() => ({ detail: resp.statusText }));
+          el.simStatusLbl.textContent = "Erreur upload";
+          el.startSimBtn.disabled = false;
+          alert(`Erreur lors de l'upload de la vidéo : ${err.detail}`);
+          return;
+        }
+        const meta = await resp.json();
+        simId = meta.sim_id;
+        state.simUploadedId = simId;
+        state.simDurationSec = meta.duration_sec || 0;
+      }
+      qs.set("sim_id", simId);
+    } else {
+      const demoId = el.simDemoSelect.value;
+      if (!demoId) {
+        alert("Choisissez une vidéo de démo ou importez un fichier vidéo.");
+        return;
+      }
+      qs.set("demo_id", demoId);
+    }
+
+    qs.set("model", state.activeModel);
+    qs.set("calib_seconds", "25");
+    qs.set("safeguards", state.safeguardsEnabled ? "1" : "0");
+    qs.set("contours", el.simContoursChk.checked ? "1" : "0");
+    const activeThr = state.thresholds[state.activeModel];
+    if (activeThr !== undefined) qs.set("threshold", String(activeThr));
+
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    const ws = new WebSocket(`${proto}://${location.host}/ws/simulate?${qs.toString()}`);
+    state.ws = ws;
+    state.simHistory = [];
+    state.simRunning = true;
+    state.simPaused = false;
+    state.simHasFrame = false;
+    el.simProgFill.style.width = "0%";
+    el.simTimeLbl.textContent = "0.0s / 0.0s";
+    el.simStatusLbl.textContent = "Connexion...";
+    el.stagePlaceholder.classList.add("hidden");
+    syncSimButtons();
+
+    ws.onopen = () => {
+      el.connPill.textContent = "WS: Sim (10 Hz)";
+      el.connPill.className = "pill pill-ok";
+    };
+    ws.onclose = () => {
+      if (state.ws === ws) {
+        state.ws = null;
+        state.simRunning = false;
+        state.simPaused = false;
+        syncSimButtons();
+        el.connPill.textContent = "WS: Closed";
+        el.connPill.className = "pill pill-muted";
+        if (el.simStatusLbl.textContent !== "Terminé") {
+          el.simStatusLbl.textContent = "Arrêté";
+        }
+      }
+    };
+    ws.onerror = () => {
+      el.connPill.textContent = "WS: Error";
+      el.connPill.className = "pill pill-danger";
+      el.simStatusLbl.textContent = "Erreur WS";
+    };
+    ws.onmessage = (evt) => {
+      const d = JSON.parse(evt.data);
+      if (d.type === "error") {
+        el.simStatusLbl.textContent = `Erreur: ${d.detail}`;
+        console.warn("Sim WS error:", d.detail);
+        return;
+      }
+      if (d.type === "ready") {
+        state.simDurationSec = d.duration_sec || 0;
+        el.simTimeLbl.textContent = `0.0s / ${state.simDurationSec.toFixed(1)}s`;
+        el.simStatusLbl.textContent = "Lecture en direct";
+        return;
+      }
+      if (d.type === "state") {
+        if (d.paused !== undefined) state.simPaused = Boolean(d.paused);
+        if (d.safeguards_enabled !== undefined) {
+          state.safeguardsEnabled = Boolean(d.safeguards_enabled);
+          syncSafeguardsUi();
+        }
+        if (d.threshold !== undefined && d.active_model) {
+          state.thresholds[d.active_model] = d.threshold;
+          syncThresholdUi();
+        }
+        if (d.duration_sec !== undefined) state.simDurationSec = d.duration_sec;
+        el.simStatusLbl.textContent = state.simPaused ? (d.eof ? "Terminé" : "En pause") : "Lecture en direct";
+        syncSimButtons();
+        return;
+      }
+      if (d.type === "eof") {
+        state.simPaused = true;
+        el.simProgFill.style.width = "100%";
+        el.simTimeLbl.textContent = `${(d.time_sec || state.simDurationSec).toFixed(1)}s / ${(d.duration_sec || state.simDurationSec).toFixed(1)}s`;
+        el.simStatusLbl.textContent = "Terminé";
+        syncSimButtons();
+        return;
+      }
+      if (d.type === "stopped") {
+        state.simRunning = false;
+        state.simPaused = false;
+        el.simStatusLbl.textContent = "Arrêté";
+        syncSimButtons();
+        return;
+      }
+      if (d.type === "telemetry") {
+        if (d.frame_b64) {
+          el.simFrameImg.src = d.frame_b64;
+          state.simHasFrame = true;
+          if (state.mode === "simulate") el.simFrameImg.classList.remove("hidden");
+        }
+        const dur = d.duration_sec || state.simDurationSec || 0;
+        const pct = Math.max(0, Math.min(100, Math.round((d.progress || 0) * 100)));
+        el.simProgFill.style.width = `${pct}%`;
+        el.simTimeLbl.textContent = `${(d.time_sec || 0).toFixed(1)}s / ${dur.toFixed(1)}s`;
+        el.simStatusLbl.textContent = "Lecture en direct";
+
+        applyTelemetryToHud(d, null, false);
+        state.simHistory.push({
+          t: d.time_sec || 0,
+          prob: (d.calibrating || !d.buffer_ready || d.gate_state === "WARMUP") ? null : d.smoothed_prob,
+          rel_ear: d.rel_ear,
+          perclos: d.perclos_15s,
+          calibrating: d.calibrating || !d.buffer_ready,
+        });
+        if (state.simHistory.length > 600) state.simHistory.shift();
+        drawLiveTimeline();
+      }
+    };
+  }
+
+  function togglePauseSimulation() {
+    if (!state.ws || state.ws.readyState !== WebSocket.OPEN || !state.simRunning) return;
+    const action = state.simPaused ? "resume" : "pause";
+    if (action === "resume" && el.simStatusLbl.textContent === "Terminé") {
+      state.simHistory = [];
+    }
+    state.ws.send(JSON.stringify({ action }));
+  }
+
+  function restartSimulation() {
+    if (!state.ws || state.ws.readyState !== WebSocket.OPEN || !state.simRunning) return;
+    state.simHistory = [];
+    state.simPaused = false;
+    el.simProgFill.style.width = "0%";
+    el.simStatusLbl.textContent = "Lecture en direct";
+    syncSimButtons();
+    state.ws.send(JSON.stringify({ action: "restart" }));
+  }
+
+  function stopSimulation() {
+    if (state.ws && state.mode === "simulate") {
+      try {
+        if (state.ws.readyState === WebSocket.OPEN) {
+          state.ws.send(JSON.stringify({ action: "stop" }));
+        }
+        state.ws.close();
+      } catch (_) {}
+      state.ws = null;
+    }
+    state.simRunning = false;
+    state.simPaused = false;
+    syncSimButtons();
+    if (state.mode === "simulate" && !state.simHasFrame) {
+      el.stagePlaceholder.classList.remove("hidden");
+    }
+  }
+
   async function launchUploadAnalysis() {
     const sampleId = el.sampleSelect.value;
     if (!state.selectedFile && !sampleId) {
@@ -888,9 +1125,25 @@
       el.sampleSelect.appendChild(opt);
     });
 
+    el.simDemoSelect.innerHTML = "";
+    const simDemos = state.config.sim_demos || [];
+    simDemos.forEach((d) => {
+      const opt = document.createElement("option");
+      opt.value = d.demo_id;
+      opt.textContent = d.label;
+      el.simDemoSelect.appendChild(opt);
+    });
+    if (!simDemos.length) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = "-- Aucune démo locale --";
+      el.simDemoSelect.appendChild(opt);
+    }
+
     await refreshCameraDevices();
 
     el.tabLiveBtn.onclick = () => setMode("live");
+    el.tabSimBtn.onclick = () => setMode("simulate");
     el.tabUploadBtn.onclick = () => setMode("upload");
     el.showExpChk.onchange = renderModelDeck;
 
@@ -901,7 +1154,7 @@
       if (state.ws && state.ws.readyState === WebSocket.OPEN) {
         state.ws.send(JSON.stringify({ action: "set_threshold", model_key: state.activeModel, threshold: val }));
       }
-      if (state.mode === "live") drawLiveTimeline();
+      if (state.mode === "live" || state.mode === "simulate") drawLiveTimeline();
       else drawUploadTimeline();
     };
     el.resetOofThrBtn.onclick = () => {
@@ -922,6 +1175,42 @@
     el.stopCamBtn.onclick = stopLiveCamera;
     el.recalBtn.onclick = () => state.ws?.readyState === 1 && state.ws.send(JSON.stringify({ action: "start_calibration", calib_seconds: 25 }));
     el.resetStreamBtn.onclick = () => state.ws?.readyState === 1 && state.ws.send(JSON.stringify({ action: "reset" }));
+
+    el.browseSimBtn.onclick = () => el.simFileInput.click();
+    el.simFileInput.onchange = () => {
+      if (el.simFileInput.files[0]) {
+        state.simSelectedFile = el.simFileInput.files[0];
+        state.simUploadedId = null;
+        el.simSelectedFileLbl.textContent = `Fichier prêt : ${state.simSelectedFile.name}`;
+      }
+    };
+    el.simDemoSelect.onchange = () => {
+      state.simSelectedFile = null;
+      state.simUploadedId = null;
+      el.simFileInput.value = "";
+      el.simSelectedFileLbl.textContent = `Source active : ${el.simDemoSelect.options[el.simDemoSelect.selectedIndex]?.text || "démo"}`;
+    };
+    el.simDropZone.addEventListener("dragover", (e) => { e.preventDefault(); el.simDropZone.classList.add("dragover"); });
+    el.simDropZone.addEventListener("dragleave", () => el.simDropZone.classList.remove("dragover"));
+    el.simDropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      el.simDropZone.classList.remove("dragover");
+      if (e.dataTransfer.files[0]) {
+        state.simSelectedFile = e.dataTransfer.files[0];
+        state.simUploadedId = null;
+        el.simSelectedFileLbl.textContent = `Fichier prêt : ${state.simSelectedFile.name}`;
+      }
+    });
+    el.startSimBtn.onclick = startSimulation;
+    el.pauseSimBtn.onclick = togglePauseSimulation;
+    el.stopSimBtn.onclick = stopSimulation;
+    el.restartSimBtn.onclick = restartSimulation;
+    el.simRecalBtn.onclick = () => state.ws?.readyState === 1 && state.ws.send(JSON.stringify({ action: "start_calibration", calib_seconds: 25 }));
+    el.simContoursChk.onchange = () => {
+      if (state.mode === "simulate" && state.ws?.readyState === WebSocket.OPEN) {
+        state.ws.send(JSON.stringify({ action: "set_contours", enabled: el.simContoursChk.checked }));
+      }
+    };
 
     el.browseVideoBtn.onclick = () => el.videoFileInput.click();
     el.videoFileInput.onchange = () => {
@@ -966,6 +1255,11 @@
 
     window.addEventListener("keydown", (e) => {
       if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
+      if (e.code === "Space" && state.mode === "simulate" && state.simRunning) {
+        e.preventDefault();
+        togglePauseSimulation();
+        return;
+      }
       if (e.key === "g" || e.key === "G") {
         setSafeguards(!state.safeguardsEnabled);
         return;
